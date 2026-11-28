@@ -805,6 +805,17 @@ static void __submit_merged_write_cond(struct f2fs_sb_info *sbi,
 				struct f2fs_lock_context lc;
 				bool found;
 
+				/*
+				 * DeLFS: skip an empty bio without the lock.
+				 * io->bio only changes under io_rwsem for
+				 * write and becomes NULL only once the bio is
+				 * submitted, so a NULL here means this io
+				 * holds no pending folio; with the lock the
+				 * search would have found nothing either.
+				 */
+				if (!data_race(READ_ONCE(io->bio)))
+					continue;
+
 				f2fs_down_read_trace(&io->io_rwsem, &lc);
 				found = __has_merged_page(io->bio, inode, folio, ino);
 				f2fs_up_read_trace(&io->io_rwsem, &lc);
@@ -1031,7 +1042,10 @@ void f2fs_submit_merged_ipu_write(struct f2fs_sb_info *sbi,
 	for (temp = HOT; temp < NR_TEMP_TYPE && !found; temp++) {
 		/*
 		 * DeLFS per-core bio: search every online CPU's bio_list.
-		 * As in 6.6.8 DeLFS, there is no lockless list_empty() skip.
+		 * 6.6.8 DeLFS had no lockless list_empty() skip; stock 7.2.8
+		 * has it, and it is kept here: bio_list only changes under
+		 * bio_list_lock for write, so an empty list holds no bio to
+		 * submit.
 		 */
 		for_each_online_cpu(cpu) {
 			struct wrap_f2fs_bio_info *wio;
@@ -1045,6 +1059,9 @@ void f2fs_submit_merged_ipu_write(struct f2fs_sb_info *sbi,
 			wio = per_cpu_ptr(sbi->wrap_write_io, cpu);
 			io = wio->write_io[DATA] + temp;
 			head = &io->bio_list;
+
+			if (list_empty(head))
+				continue;
 
 			f2fs_down_read(&io->bio_list_lock);
 			list_for_each_entry(be, head, list) {
