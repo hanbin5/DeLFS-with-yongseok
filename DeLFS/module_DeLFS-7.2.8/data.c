@@ -3875,6 +3875,10 @@ KTDEF(f3fs_write_cache_pages);
  * them before it returns, so ->writepages() keeps its contract: every page
  * that was dirty when it was called is under writeback or written.
  *
+ * The WB_SYNC_NONE pass that sync(2) runs first (wakeup_flusher_threads())
+ * is split the same way, within its per-inode page limit; see
+ * f2fs_psync_write_pages().
+ *
  * Several threads in ->writepages() of the same inode is not new here:
  * dflush's df_write_own_file() already does it next to the flusher.  The
  * folio lock and folio_clear_dirty_for_io() decide which thread writes a
@@ -3923,8 +3927,54 @@ static void psync_workfn(struct work_struct *work)
 }
 
 /*
+ * Is this the WB_SYNC_NONE "write everything" pass that sync(2) starts with
+ * wakeup_flusher_threads(WB_REASON_SYNC)?
+ *
+ * That pass is wb_check_start_all(): WB_SYNC_NONE, range_cyclic, neither
+ * for_background nor for_kupdate nor tagged_writepages, and a chunk-sized
+ * nr_to_write per inode (writeback_chunk_size()).  Nothing in the wbc names
+ * the reason, so look at the wb: WB_start_all stays set from
+ * wb_start_writeback() until wb_check_start_all() has finished, and
+ * start_all_reason holds the reason of the request that set it.
+ *
+ * Only a heuristic.  If vmscan set WB_start_all first, sync's request is
+ * folded into it and the reason stays WB_REASON_VMSCAN: the pass then stays
+ * serial.  A false "yes" only means another WB_SYNC_NONE writeback of the
+ * same shape is split too, which writes the same pages.
+ */
+static bool psync_is_sync_start_all(struct writeback_control *wbc,
+				    struct inode *inode)
+{
+	struct bdi_writeback *wb = NULL;
+
+	if (wbc->sync_mode != WB_SYNC_NONE || !wbc->range_cyclic ||
+	    wbc->for_background || wbc->for_kupdate ||
+	    wbc->tagged_writepages || wbc->for_sync)
+		return false;
+#ifdef CONFIG_CGROUP_WRITEBACK
+	wb = wbc->wb;
+#endif
+	if (!wb)
+		wb = &inode_to_bdi(inode)->wb;
+	return test_bit(WB_start_all, &wb->state) &&
+	       READ_ONCE(wb->start_all_reason) == WB_REASON_SYNC;
+}
+
+/*
  * Returns true if the parallel path handled the writeback (*ret holds the
  * result), false if the caller must do the serial writeback.
+ *
+ * Two kinds of call are split:
+ *  - sync_inodes_sb(): WB_SYNC_ALL, for_sync, a fixed range, no page limit.
+ *    The pieces cover the range; each keeps the caller's nr_to_write.
+ *  - the WB_SYNC_NONE pass of sync(2) (psync_is_sync_start_all()):
+ *    range_cyclic with a page limit.  The pieces cover
+ *    [writeback_index, end of file] as fixed ranges and share the caller's
+ *    nr_to_write.  writeback_index is then set the way the serial cyclic
+ *    loop would leave it, and pages the pieces could not take (their share
+ *    ran out while other pieces had nothing to write) are written by the
+ *    serial loop with what is left of nr_to_write.
+ * dflush (for_background) and kupdate writeback are never split.
  */
 static bool f2fs_psync_write_pages(struct address_space *mapping,
 				   struct writeback_control *wbc,
@@ -3937,14 +3987,21 @@ static bool f2fs_psync_write_pages(struct address_space *mapping,
 	struct psync_work *pws;
 	pgoff_t start, last, span, chunk;
 	loff_t i_size;
-	long dirty, written = 0, skipped = 0;
+	long dirty, written = 0, skipped = 0, share = 0;
 	unsigned int nr, i;
 	int cpu;
+	bool sync_all, cyclic, limited = false;
+	pgoff_t next_index = 0;
 
 	if (!psync_wq || max_workers < 2)
 		return false;
-	if (!wbc->for_sync || wbc->sync_mode != WB_SYNC_ALL ||
-	    wbc->range_cyclic)
+	sync_all = wbc->for_sync && wbc->sync_mode == WB_SYNC_ALL &&
+		   !wbc->range_cyclic;
+	cyclic = !sync_all && psync_is_sync_start_all(wbc, inode);
+	if (!sync_all && !cyclic)
+		return false;
+	/* too small a page limit for this call: serial */
+	if (wbc->nr_to_write < 2L * min_pages)
 		return false;
 	if (!S_ISREG(inode->i_mode) || IS_NOQUOTA(inode) ||
 	    f2fs_compressed_file(inode) || f2fs_is_atomic_file(inode) ||
@@ -3956,13 +4013,18 @@ static bool f2fs_psync_write_pages(struct address_space *mapping,
 	dirty = get_dirty_pages(inode);
 	nr = min_t(long, max_workers, dirty / min_pages);
 	nr = min(nr, num_online_cpus());
+	/* every piece gets at least min_pages of the page limit */
+	if (cyclic)
+		nr = min_t(long, nr, wbc->nr_to_write / min_pages);
 	if (nr < 2)
 		return false;
 
 	i_size = i_size_read(inode);
 	if (i_size <= 0)
 		return false;
-	start = wbc->range_start >> PAGE_SHIFT;
+	/* cyclic: wbc->range_* are 0 and LLONG_MAX (writeback_sb_inodes()) */
+	start = cyclic ? READ_ONCE(mapping->writeback_index) :
+			 wbc->range_start >> PAGE_SHIFT;
 	last = min_t(pgoff_t, wbc->range_end >> PAGE_SHIFT,
 		     (i_size - 1) >> PAGE_SHIFT);
 	if (last < start)
@@ -3979,6 +4041,9 @@ static bool f2fs_psync_write_pages(struct address_space *mapping,
 	if (!pws)
 		return false;
 
+	if (cyclic)
+		share = wbc->nr_to_write / nr;
+
 	for (i = 0; i < nr; i++) {
 		struct psync_work *pw = &pws[i];
 		pgoff_t s = start + i * chunk;
@@ -3990,12 +4055,21 @@ static bool f2fs_psync_write_pages(struct address_space *mapping,
 		pw->wbc.pages_skipped = 0;
 		/* cgroup owner stats stay with the caller's wbc */
 		pw->wbc.no_cgroup_owner = 1;
+		/*
+		 * Fixed ranges: a piece must not wrap to index 0 or touch
+		 * writeback_index (both only happen with range_cyclic).
+		 */
+		pw->wbc.range_cyclic = 0;
 		pw->wbc.range_start = (loff_t)s << PAGE_SHIFT;
 		/* the last piece keeps the caller's end: pages past i_size too */
 		if (i == nr - 1)
 			pw->wbc.range_end = wbc->range_end;
 		else
 			pw->wbc.range_end = ((loff_t)(s + chunk) << PAGE_SHIFT) - 1;
+		/* cyclic: the pieces share the limit, the sum is <= the caller's */
+		if (cyclic)
+			pw->wbc.nr_to_write = (i == nr - 1) ?
+				wbc->nr_to_write - share * (nr - 1) : share;
 		pw->nr_to_write_start = pw->wbc.nr_to_write;
 	}
 
@@ -4019,11 +4093,42 @@ static bool f2fs_psync_write_pages(struct address_space *mapping,
 		skipped += pw->wbc.pages_skipped;
 		if (!*ret && pw->ret)
 			*ret = pw->ret;
+		/*
+		 * cyclic: the first piece (in file order) that used up its
+		 * share may still have dirty pages; the next cyclic pass
+		 * starts there.  Its written part is clean now, so the rescan
+		 * only costs a tag lookup.
+		 */
+		if (cyclic && !limited && pw->wbc.nr_to_write <= 0) {
+			limited = true;
+			next_index = start + i * chunk;
+		}
 	}
 	kfree(pws);
 
 	wbc->nr_to_write -= written;
 	wbc->pages_skipped += skipped;
+
+	if (cyclic) {
+		/*
+		 * As the serial cyclic loop: it ends at the end of the file and
+		 * restarts from 0 next time, or stops where the limit ran out.
+		 */
+		WRITE_ONCE(mapping->writeback_index, limited ? next_index : 0);
+		/*
+		 * A piece ran out of its share while others had less to write:
+		 * write the rest with what is left of the caller's limit, from
+		 * next_index, the same way the serial path would.
+		 */
+		if (!*ret && limited && wbc->nr_to_write > 0) {
+			struct blk_plug plug;
+
+			blk_start_plug(&plug);
+			*ret = f2fs_write_cache_pages(mapping, wbc, io_type,
+						      true);
+			blk_finish_plug(&plug);
+		}
+	}
 
 	/*
 	 * The balance the workers skipped, once, in the caller's context and
