@@ -3524,7 +3524,8 @@ KTDEF(f3fs_write_single_data_page);
  */
 static int f2fs_write_cache_pages(struct address_space *mapping,
 					struct writeback_control *wbc,
-					enum iostat_type io_type)
+					enum iostat_type io_type,
+					bool allow_balance)
 {
 	ktime_t stopwatch[2];
 	int ret = 0;
@@ -3725,7 +3726,7 @@ continue_unlock:
 			ktget(&stopwatch[0]);
 			ret = f2fs_write_single_data_page(folio,
 					&submitted, &bio, &last_block,
-					wbc, io_type, 0, true);
+					wbc, io_type, 0, allow_balance);
 			ktget(&stopwatch[1]);
 			ktput(stopwatch, f3fs_write_single_data_page);
 #ifdef CONFIG_F2FS_FS_COMPRESSION
@@ -3859,6 +3860,182 @@ static inline void update_skipped_write(struct f2fs_sb_info *sbi,
 
 KTDEF(f3fs_write_cache_pages);
 
+/*
+ * DeLFS parallel sync (prototype).
+ *
+ * sync(2) writes every dirty inode through sync_inodes_sb(): one writeback
+ * kworker calls ->writepages() for the inodes one after another, so all the
+ * data goes through the cursegs and bios of the CPU that kworker runs on.
+ *
+ * For a sync writeback (WB_SYNC_ALL with wbc->for_sync) of a regular file
+ * with many dirty pages, the page range is split into up to psync_workers
+ * pieces.  Each piece runs f2fs_write_cache_pages() in a work item queued on
+ * a different online CPU (bound workqueue), so each piece allocates from its
+ * own CPU's cursegs and fills that CPU's bios.  The caller waits for all of
+ * them before it returns, so ->writepages() keeps its contract: every page
+ * that was dirty when it was called is under writeback or written.
+ *
+ * Several threads in ->writepages() of the same inode is not new here:
+ * dflush's df_write_own_file() already does it next to the flusher.  The
+ * folio lock and folio_clear_dirty_for_io() decide which thread writes a
+ * folio; a folio at a piece boundary is written once.
+ *
+ * Anything that does not fit (compressed, atomic, inline, verity, quota,
+ * too few dirty pages, no memory) goes the serial way as before.
+ */
+static unsigned int psync_workers = 16;
+module_param(psync_workers, uint, 0644);
+MODULE_PARM_DESC(psync_workers,
+	"max workers for one inode's sync writeback (0 or 1: serial)");
+
+static unsigned int psync_min_pages = 2048;	/* 8MB */
+module_param(psync_min_pages, uint, 0644);
+MODULE_PARM_DESC(psync_min_pages,
+	"min dirty pages per worker in parallel sync writeback");
+
+static struct workqueue_struct *psync_wq;
+static atomic_t psync_cpu_rr = ATOMIC_INIT(0);
+
+struct psync_work {
+	struct work_struct work;
+	struct address_space *mapping;
+	struct writeback_control wbc;
+	enum iostat_type io_type;
+	long nr_to_write_start;
+	int ret;
+};
+
+static void psync_workfn(struct work_struct *work)
+{
+	struct psync_work *pw = container_of(work, struct psync_work, work);
+	struct blk_plug plug;
+
+	blk_start_plug(&plug);
+	/*
+	 * No f2fs_balance_fs() (foreground GC, checkpoint) in the workers:
+	 * the caller waits for them holding the inode's I_SYNC and the bdi's
+	 * wb_switch_rwsem, so a worker must not block on anything that may
+	 * need those.  The caller balances once when all workers are done.
+	 */
+	pw->ret = f2fs_write_cache_pages(pw->mapping, &pw->wbc, pw->io_type,
+					 false);
+	blk_finish_plug(&plug);
+}
+
+/*
+ * Returns true if the parallel path handled the writeback (*ret holds the
+ * result), false if the caller must do the serial writeback.
+ */
+static bool f2fs_psync_write_pages(struct address_space *mapping,
+				   struct writeback_control *wbc,
+				   enum iostat_type io_type, int *ret)
+{
+	struct inode *inode = mapping->host;
+	struct f2fs_sb_info *sbi = F2FS_I_SB(inode);
+	unsigned int max_workers = READ_ONCE(psync_workers);
+	unsigned int min_pages = max(READ_ONCE(psync_min_pages), 1U);
+	struct psync_work *pws;
+	pgoff_t start, last, span, chunk;
+	loff_t i_size;
+	long dirty, written = 0, skipped = 0;
+	unsigned int nr, i;
+	int cpu;
+
+	if (!psync_wq || max_workers < 2)
+		return false;
+	if (!wbc->for_sync || wbc->sync_mode != WB_SYNC_ALL ||
+	    wbc->range_cyclic)
+		return false;
+	if (!S_ISREG(inode->i_mode) || IS_NOQUOTA(inode) ||
+	    f2fs_compressed_file(inode) || f2fs_is_atomic_file(inode) ||
+	    f2fs_has_inline_data(inode) || f2fs_verity_in_progress(inode))
+		return false;
+	if (unlikely(f2fs_cp_error(sbi)))
+		return false;
+
+	dirty = get_dirty_pages(inode);
+	nr = min_t(long, max_workers, dirty / min_pages);
+	nr = min(nr, num_online_cpus());
+	if (nr < 2)
+		return false;
+
+	i_size = i_size_read(inode);
+	if (i_size <= 0)
+		return false;
+	start = wbc->range_start >> PAGE_SHIFT;
+	last = min_t(pgoff_t, wbc->range_end >> PAGE_SHIFT,
+		     (i_size - 1) >> PAGE_SHIFT);
+	if (last < start)
+		return false;
+	span = last - start + 1;
+	if (span < nr)
+		return false;
+	chunk = DIV_ROUND_UP(span, nr);
+	nr = DIV_ROUND_UP(span, chunk);
+	if (nr < 2)
+		return false;
+
+	pws = kcalloc(nr, sizeof(*pws), GFP_NOFS | __GFP_NOWARN);
+	if (!pws)
+		return false;
+
+	for (i = 0; i < nr; i++) {
+		struct psync_work *pw = &pws[i];
+		pgoff_t s = start + i * chunk;
+
+		INIT_WORK(&pw->work, psync_workfn);
+		pw->mapping = mapping;
+		pw->io_type = io_type;
+		pw->wbc = *wbc;
+		pw->wbc.pages_skipped = 0;
+		/* cgroup owner stats stay with the caller's wbc */
+		pw->wbc.no_cgroup_owner = 1;
+		pw->wbc.range_start = (loff_t)s << PAGE_SHIFT;
+		/* the last piece keeps the caller's end: pages past i_size too */
+		if (i == nr - 1)
+			pw->wbc.range_end = wbc->range_end;
+		else
+			pw->wbc.range_end = ((loff_t)(s + chunk) << PAGE_SHIFT) - 1;
+		pw->nr_to_write_start = pw->wbc.nr_to_write;
+	}
+
+	/* nr distinct online CPUs, starting at a rotating offset */
+	cpus_read_lock();
+	cpu = atomic_add_return(nr, &psync_cpu_rr) % nr_cpu_ids;
+	for (i = 0; i < nr; i++) {
+		cpu = cpumask_next(cpu, cpu_online_mask);
+		if (cpu >= nr_cpu_ids)
+			cpu = cpumask_first(cpu_online_mask);
+		queue_work_on(cpu, psync_wq, &pws[i].work);
+	}
+	cpus_read_unlock();
+
+	*ret = 0;
+	for (i = 0; i < nr; i++) {
+		struct psync_work *pw = &pws[i];
+
+		flush_work(&pw->work);
+		written += pw->nr_to_write_start - pw->wbc.nr_to_write;
+		skipped += pw->wbc.pages_skipped;
+		if (!*ret && pw->ret)
+			*ret = pw->ret;
+	}
+	kfree(pws);
+
+	wbc->nr_to_write -= written;
+	wbc->pages_skipped += skipped;
+
+	/*
+	 * The balance the workers skipped, once, in the caller's context and
+	 * under the same conditions as f2fs_write_single_data_page() (dir and
+	 * quota inodes never get here).
+	 */
+	if (written && !F2FS_I(inode)->wb_task &&
+	    !rwsem_is_locked(&inode->i_rwsem))
+		f2fs_balance_fs(sbi, true);
+	return true;
+}
+
 static int __f2fs_write_data_pages(struct address_space *mapping,
 						struct writeback_control *wbc,
 						enum iostat_type io_type)
@@ -3908,12 +4085,15 @@ static int __f2fs_write_data_pages(struct address_space *mapping,
 	 */
 	account_writeback(inode, true);
 
-	blk_start_plug(&plug);
 	ktget(&stopwatch[0]);
-	ret = f2fs_write_cache_pages(mapping, wbc, io_type);
+	/* DeLFS parallel sync: falls back to the serial loop below */
+	if (!f2fs_psync_write_pages(mapping, wbc, io_type, &ret)) {
+		blk_start_plug(&plug);
+		ret = f2fs_write_cache_pages(mapping, wbc, io_type, true);
+		blk_finish_plug(&plug);
+	}
 	ktget(&stopwatch[1]);
 	ktput(stopwatch, f3fs_write_cache_pages);
-	blk_finish_plug(&plug);
 
 	account_writeback(inode, false);
 
@@ -4883,11 +5063,26 @@ int __init f2fs_init_bio_entry_cache(void)
 		return -ENOMEM;
 	}
 
+	/*
+	 * DeLFS parallel sync: bound (per-CPU) so that a work queued on a CPU
+	 * allocates from that CPU's cursegs; WQ_MEM_RECLAIM because the
+	 * writeback kworker (itself WQ_MEM_RECLAIM) waits on it.  If it cannot
+	 * be created, sync writeback just stays serial.
+	 */
+	psync_wq = alloc_workqueue("delfs_psync",
+				   WQ_MEM_RECLAIM | WQ_CPU_INTENSIVE, 0);
+	if (!psync_wq)
+		pr_warn("DeLFS: no delfs_psync workqueue, sync stays serial\n");
+
 	return 0;
 }
 
 void f2fs_destroy_bio_entry_cache(void)
 {
+	if (psync_wq) {
+		destroy_workqueue(psync_wq);
+		psync_wq = NULL;
+	}
 	kmem_cache_destroy(bio_entry_slab);
 	kmem_cache_destroy(ffs_entry_slab);
 }
