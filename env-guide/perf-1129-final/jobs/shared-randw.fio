@@ -1,0 +1,13 @@
+; final parity test 2026-11-29
+[global]
+directory=/mnt/test
+bs=4K
+group_reporting
+direct=0
+numjobs=64
+
+[file1]
+filename=shared
+rw=randwrite
+size=64G
+io_size=1G

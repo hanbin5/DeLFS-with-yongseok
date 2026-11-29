@@ -1,0 +1,12 @@
+; Thread-scaling variant of script/fio/rand-write.fio: the same 75 GiB in total as
+; rand-write-600m.fio (128 x 600M), written by 1 job(s).
+[global]
+directory=/mnt/test
+rw=randwrite
+bs=4K
+direct=0
+numjobs=1
+group_reporting
+
+[file1]
+size=76800M

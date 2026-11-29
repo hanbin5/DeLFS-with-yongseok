@@ -1,0 +1,16 @@
+; fsync after every 4K write, 32 jobs, 20 s: each fsync writes the file's dnode and
+; waits for it, so this goes through the fsync node list (add, remove at end_io,
+; wait) all the time. RAM disk only; for comparing module variants.
+[global]
+directory=/mnt/test
+rw=randwrite
+bs=4K
+direct=0
+numjobs=32
+group_reporting
+fsync=1
+time_based
+runtime=20
+
+[file1]
+size=256M

@@ -1,0 +1,12 @@
+; script/fio/rand-write.fio with the per-job size cut from 2200M to 600M (75 GiB in
+; total), so that data plus page cache fit in memory when the target is a RAM disk.
+[global]
+directory=/mnt/test
+rw=randwrite
+bs=4K
+direct=0
+numjobs=128
+group_reporting
+
+[file1]
+size=600M

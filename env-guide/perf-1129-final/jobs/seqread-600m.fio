@@ -1,0 +1,12 @@
+; Read-after-write check: sequential buffered reads of the files that
+; rand-write-600m.fio left behind (same job name, so the same files).
+[global]
+directory=/mnt/test
+rw=read
+bs=128K
+direct=0
+numjobs=128
+group_reporting
+
+[file1]
+size=600M

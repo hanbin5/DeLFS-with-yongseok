@@ -1,0 +1,11 @@
+; final parity test 2026-11-29: direct read of the files the write left (AFTER job)
+[global]
+directory=/mnt/test
+rw=read
+bs=128K
+direct=1
+numjobs=128
+group_reporting
+
+[file1]
+size=600M
