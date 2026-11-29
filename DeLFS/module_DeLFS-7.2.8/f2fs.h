@@ -435,10 +435,14 @@ struct inode_entry {
 	struct inode *inode;	/* vfs inode pointer */
 };
 
+/* DeLFS: sbi->fsync_node_hash, see f2fs_del_fsync_node_entry() */
+#define FSYNC_NODE_HASH_BITS	12
+
 struct fsync_node_entry {
 	struct list_head list;	/* list head */
 	struct folio *folio;	/* warm node folio pointer */
 	unsigned int seq_id;	/* sequence id */
+	struct hlist_node hnode;	/* DeLFS: link in sbi->fsync_node_hash */
 };
 
 struct ckpt_req {
@@ -2246,6 +2250,13 @@ struct f2fs_sb_info {
 #ifdef CONFIG_DEBUG_LOCK_ALLOC
 	struct lock_class_key cp_global_sem_key;
 #endif
+
+	/*
+	 * DeLFS: the entries of fsync_node_list again, hashed by folio and
+	 * protected by fsync_node_lock. At the end of the struct so that no
+	 * other field moves.
+	 */
+	struct hlist_head fsync_node_hash[1 << FSYNC_NODE_HASH_BITS];
 };
 
 /* Definitions to access f2fs_sb_info */

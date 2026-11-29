@@ -6,6 +6,7 @@
  *             http://www.samsung.com/
  */
 #include <linux/fs.h>
+#include <linux/hash.h>
 #include "delfs_fs.h"
 #include <linux/mpage.h>
 #include <linux/sched/mm.h>
@@ -419,8 +420,12 @@ bool f2fs_in_warm_node_list(struct folio *folio)
 
 void f2fs_init_fsync_node_info(struct f2fs_sb_info *sbi)
 {
+	int i;
+
 	spin_lock_init(&sbi->fsync_node_lock);
 	INIT_LIST_HEAD(&sbi->fsync_node_list);
+	for (i = 0; i < (1 << FSYNC_NODE_HASH_BITS); i++)
+		INIT_HLIST_HEAD(&sbi->fsync_node_hash[i]);
 	sbi->fsync_seg_id = 0;
 	sbi->fsync_node_num = 0;
 }
@@ -441,6 +446,8 @@ static unsigned int f2fs_add_fsync_node_entry(struct f2fs_sb_info *sbi,
 
 	spin_lock_irqsave(&sbi->fsync_node_lock, flags);
 	list_add_tail(&fn->list, &sbi->fsync_node_list);
+	hlist_add_head(&fn->hnode, &sbi->fsync_node_hash[
+			hash_ptr(folio, FSYNC_NODE_HASH_BITS)]);
 	fn->seq_id = sbi->fsync_seg_id++;
 	seq_id = fn->seq_id;
 	sbi->fsync_node_num++;
@@ -449,21 +456,43 @@ static unsigned int f2fs_add_fsync_node_entry(struct f2fs_sb_info *sbi,
 	return seq_id;
 }
 
+/*
+ * DeLFS: the entry is looked up in a hash by folio, not by walking
+ * fsync_node_list from its head as upstream does.
+ *
+ * The upstream walk is short as long as node folios finish writeback in the
+ * order they were queued, which one node bio per temperature gives. DeLFS
+ * builds bios per core, so they finish bio by bio in another order, and the
+ * entries of a core's bio that has not been sent yet stay at the head. With
+ * tens of thousands of dnodes in one checkpoint the walks, done in interrupt
+ * context under fsync_node_lock, took seconds, and the checkpoint thread spun
+ * on the lock to add the next entry.
+ *
+ * The list itself, its order and the lock are unchanged, so fsync waits for
+ * the same folios as before (f2fs_wait_on_node_pages_writeback()). A folio has
+ * one entry at a time (it is not written again while under writeback); if it
+ * ever had two, the one queued first is removed, as the walk from the head did.
+ */
 void f2fs_del_fsync_node_entry(struct f2fs_sb_info *sbi, struct folio *folio)
 {
-	struct fsync_node_entry *fn;
+	struct fsync_node_entry *fn, *found = NULL;
 	unsigned long flags;
 
 	spin_lock_irqsave(&sbi->fsync_node_lock, flags);
-	list_for_each_entry(fn, &sbi->fsync_node_list, list) {
-		if (fn->folio == folio) {
-			list_del(&fn->list);
-			sbi->fsync_node_num--;
-			spin_unlock_irqrestore(&sbi->fsync_node_lock, flags);
-			kmem_cache_free(fsync_node_entry_slab, fn);
-			folio_put(folio);
-			return;
-		}
+	hlist_for_each_entry(fn, &sbi->fsync_node_hash[
+			hash_ptr(folio, FSYNC_NODE_HASH_BITS)], hnode) {
+		/* newest first in the chain: keep going to the oldest match */
+		if (fn->folio == folio)
+			found = fn;
+	}
+	if (found) {
+		hlist_del(&found->hnode);
+		list_del(&found->list);
+		sbi->fsync_node_num--;
+		spin_unlock_irqrestore(&sbi->fsync_node_lock, flags);
+		kmem_cache_free(fsync_node_entry_slab, found);
+		folio_put(folio);
+		return;
 	}
 	spin_unlock_irqrestore(&sbi->fsync_node_lock, flags);
 	f2fs_bug_on(sbi, 1);
