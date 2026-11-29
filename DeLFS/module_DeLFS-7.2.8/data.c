@@ -5221,7 +5221,7 @@ int __init f2fs_init_bio_entry_cache(void)
 	 * be created, sync writeback just stays serial.
 	 */
 	psync_wq = alloc_workqueue("delfs_psync",
-				   WQ_MEM_RECLAIM | WQ_CPU_INTENSIVE, 0);
+				   WQ_MEM_RECLAIM | WQ_PERCPU | WQ_CPU_INTENSIVE, 0);
 	if (!psync_wq)
 		pr_warn("DeLFS: no delfs_psync workqueue, sync stays serial\n");
 
