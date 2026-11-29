@@ -1,0 +1,55 @@
+phase	kernel	fs	test	result
+n1	7.2.8-delfs	delfs	fb-fileserver	fb_ops_s=8860.031 fb_mbps=16976.7 fb_ms_op=52.7 ops=531669 sync_s=10.067399304 dmesg_flags=0
+n1	7.2.8-delfs	delfs	fb-varmail	fb_ops_s=150528.606 fb_mbps=5013.7 fb_ms_op=2.3 ops=9032918 sync_s=.593800250 dmesg_flags=0
+n1	7.2.8-delfs	delfs	fb-videoserver	fb_ops_s=271060.518 fb_mbps=68445.8 fb_ms_op=0.2 ops=16264917 sync_s=21.597152949 dmesg_flags=0
+n1	7.2.8-delfs	delfs	fio1	fio_bw_MiBps=1072 io_GiB=2.1 runtime_s=2.1 p99_us=7 sync_s=1.0 durable_MiBps=720 dev_fio_MiBps=338 fast_GiB=none peak_GiBps=0.99 sys_pct=1 idle_pct=98 maxlat_s=0.0 extent_nodes=0
+n1	7.2.8-delfs	delfs	fio128	fio_bw_MiBps=6603 io_GiB=275.0 runtime_s=42.6 p99_us=16 sync_s=10.8 durable_MiBps=5266 dev_fio_MiBps=5794 fast_GiB=all peak_GiBps=6.43 sys_pct=12 idle_pct=87 maxlat_s=3.5 extent_nodes=633450
+n1	7.2.8-delfs	delfs	fio16	fio_bw_MiBps=9339 io_GiB=34.4 runtime_s=3.8 p99_us=10 sync_s=9.0 durable_MiBps=2757 dev_fio_MiBps=2990 fast_GiB=all peak_GiBps=6.01 sys_pct=9 idle_pct=90 maxlat_s=0.2 extent_nodes=165600
+n1	7.2.8-delfs	delfs	fio64	fio_bw_MiBps=7363 io_GiB=137.5 runtime_s=19.1 p99_us=23 sync_s=11.0 durable_MiBps=4669 dev_fio_MiBps=5801 fast_GiB=all peak_GiBps=6.40 sys_pct=12 idle_pct=87 maxlat_s=1.7 extent_nodes=657360
+n1	7.2.8-delfs	f2fs	fb-fileserver	fb_ops_s=2200.320 fb_mbps=4187.3 fb_ms_op=211.6 ops=132034 sync_s=29.037745264 dmesg_flags=0
+n1	7.2.8-delfs	f2fs	fb-varmail	fb_ops_s=123321.594 fb_mbps=4774.4 fb_ms_op=2.8 ops=7400665 sync_s=.479687254 dmesg_flags=0
+n1	7.2.8-delfs	f2fs	fb-videoserver	fb_ops_s=132538.567 fb_mbps=33816.3 fb_ms_op=0.5 ops=7953015 sync_s=36.759072207 dmesg_flags=1
+n1	7.2.8-delfs	f2fs	fio1	fio_bw_MiBps=1113 io_GiB=2.1 runtime_s=2.0 p99_us=7 sync_s=2.0 durable_MiBps=554 dev_fio_MiBps=nan fast_GiB=n/a peak_GiBps=nan sys_pct=1 idle_pct=98 maxlat_s=0.0 extent_nodes=0
+n1	7.2.8-delfs	f2fs	fio128	fio_bw_MiBps=941 io_GiB=275.0 runtime_s=299.2 p99_us=210 sync_s=40.5 durable_MiBps=829 dev_fio_MiBps=804 fast_GiB=none peak_GiBps=0.92 sys_pct=4 idle_pct=96 maxlat_s=0.2 extent_nodes=33053558
+n1	7.2.8-delfs	f2fs	fio16	fio_bw_MiBps=5026 io_GiB=34.4 runtime_s=7.0 p99_us=19 sync_s=28.6 durable_MiBps=988 dev_fio_MiBps=105 fast_GiB=none peak_GiBps=0.58 sys_pct=11 idle_pct=88 maxlat_s=0.0 extent_nodes=26460
+n1	7.2.8-delfs	f2fs	fio64	fio_bw_MiBps=1130 io_GiB=137.5 runtime_s=124.7 p99_us=75 sync_s=40.1 durable_MiBps=855 dev_fio_MiBps=785 fast_GiB=none peak_GiBps=1.03 sys_pct=5 idle_pct=95 maxlat_s=0.2 extent_nodes=8301300
+n2	7.2.8-delfs	delfs	lim-fio128	fio_bw_MiBps=6121 io_GiB=275.0 runtime_s=46.0 p99_us=15 sync_s=4.2 durable_MiBps=5611 dev_fio_MiBps=5728 fast_GiB=all peak_GiBps=6.39 sys_pct=12 idle_pct=87 maxlat_s=2.3 extent_nodes=933871
+n2	7.2.8-delfs	delfs	lim-fio16	fio_bw_MiBps=6972 io_GiB=34.4 runtime_s=5.0 p99_us=10 sync_s=3.5 durable_MiBps=4128 dev_fio_MiBps=4836 fast_GiB=all peak_GiBps=6.40 sys_pct=9 idle_pct=90 maxlat_s=0.4 extent_nodes=165420
+n2	7.2.8-delfs	delfs	lim-fio64	fio_bw_MiBps=6360 io_GiB=137.5 runtime_s=22.1 p99_us=17 sync_s=4.2 durable_MiBps=5340 dev_fio_MiBps=5747 fast_GiB=all peak_GiBps=6.42 sys_pct=12 idle_pct=87 maxlat_s=1.3 extent_nodes=657360
+n2	7.2.8-delfs	delfs	ycsb-a	ycsb_ops_s=171352.1 load_ops_s=160074.3 run_s=7.5 READ_p99_us=1031 UPDATE_p99_us=1888 errors=0 sync_s=.117095527 dmesg_flags=0
+n2	7.2.8-delfs	delfs	ycsb-b	ycsb_ops_s=154309.8 load_ops_s=140589.6 run_s=8.3 READ_p99_us=1341 UPDATE_p99_us=1579 errors=0 sync_s=.069567324 dmesg_flags=0
+n2	7.2.8-delfs	delfs	ycsb-f	ycsb_ops_s=4088.5 load_ops_s=2790.6 run_s=313.1 READ_p99_us=1778 UPDATE_p99_us=959487 RMW_p99_us=960511 errors=0 sync_s=.259836839 dmesg_flags=0
+n2	7.2.8-delfs	delfs	ycsb-u	ycsb_ops_s=124939.0 load_ops_s=167695.2 run_s=10.2 UPDATE_p99_us=1695 errors=0 sync_s=.127812100 dmesg_flags=0
+n2	7.2.8-delfs	f2fs	lim-fio128	fio_bw_MiBps=782 io_GiB=275.0 runtime_s=359.9 p99_us=131 sync_s=15.9 durable_MiBps=749 dev_fio_MiBps=746 fast_GiB=none peak_GiBps=0.85 sys_pct=2 idle_pct=98 maxlat_s=0.3 extent_nodes=48809384
+n2	7.2.8-delfs	f2fs	lim-fio16	fio_bw_MiBps=1356 io_GiB=34.4 runtime_s=26.0 p99_us=19 sync_s=15.3 durable_MiBps=853 dev_fio_MiBps=701 fast_GiB=none peak_GiBps=0.90 sys_pct=3 idle_pct=97 maxlat_s=0.1 extent_nodes=967200
+n2	7.2.8-delfs	f2fs	lim-fio64	fio_bw_MiBps=893 io_GiB=137.5 runtime_s=157.7 p99_us=69 sync_s=16.1 durable_MiBps=810 dev_fio_MiBps=794 fast_GiB=none peak_GiBps=0.95 sys_pct=2 idle_pct=98 maxlat_s=0.3 extent_nodes=21436296
+n2	7.2.8-delfs	f2fs	ycsb-a	ycsb_ops_s=183512.5 load_ops_s=125451.6 run_s=7.0 READ_p99_us=561 UPDATE_p99_us=1622 errors=0 sync_s=.239330406 dmesg_flags=0
+n2	7.2.8-delfs	f2fs	ycsb-f	ycsb_ops_s=3366.0 load_ops_s=2100.6 run_s=380.3 READ_p99_us=1622 UPDATE_p99_us=628223 RMW_p99_us=629247 errors=0 sync_s=.153801815 dmesg_flags=0
+n2	7.2.8-delfs	f2fs	ycsb-u	ycsb_ops_s=97575.8 load_ops_s=138636.6 run_s=13.1 UPDATE_p99_us=8983 errors=0 sync_s=.221973269 dmesg_flags=0
+o1	6.6.8-delfs	delfs	fb-fileserver	fb_ops_s=3851.499 fb_mbps=7330.3 fb_ms_op=121.1 ops=231215 sync_s=5.663720728 dmesg_flags=0
+o1	6.6.8-delfs	delfs	fb-varmail	fb_ops_s=144623.904 fb_mbps=4793.9 fb_ms_op=2.4 ops=8678992 sync_s=.578166775 dmesg_flags=0
+o1	6.6.8-delfs	delfs	fb-videoserver	fb_ops_s=281948.971 fb_mbps=71338.5 fb_ms_op=0.2 ops=16918712 sync_s=15.932242630 dmesg_flags=0
+o1	6.6.8-delfs	delfs	fio1	fio_bw_MiBps=990 io_GiB=2.1 runtime_s=2.2 p99_us=5 sync_s=1.8 durable_MiBps=547 dev_fio_MiBps=119 fast_GiB=none peak_GiBps=0.35 sys_pct=1 idle_pct=98 maxlat_s=0.0 extent_nodes=112
+o1	6.6.8-delfs	delfs	fio16	fio_bw_MiBps=4317 io_GiB=34.4 runtime_s=8.2 p99_us=16 sync_s=17.4 durable_MiBps=1376 dev_fio_MiBps=1218 fast_GiB=none peak_GiBps=2.29 sys_pct=11 idle_pct=88 maxlat_s=0.6 extent_nodes=295848
+o1	6.6.8-delfs	delfs	fio64	fio_bw_MiBps=4477 io_GiB=137.5 runtime_s=31.4 p99_us=31 sync_s=18.4 durable_MiBps=2825 dev_fio_MiBps=3624 fast_GiB=all peak_GiBps=5.08 sys_pct=44 idle_pct=56 maxlat_s=2.2 extent_nodes=18017720
+o1	6.6.8-delfs	delfs	lim-fio128	fio_bw_MiBps=4293 io_GiB=275.0 runtime_s=65.6 p99_us=41 sync_s=7.8 durable_MiBps=3838 dev_fio_MiBps=4304 fast_GiB=all peak_GiBps=5.58 sys_pct=70 idle_pct=29 maxlat_s=1.5 extent_nodes=49266159
+o1	6.6.8-delfs	delfs	lim-fio16	fio_bw_MiBps=2550 io_GiB=34.4 runtime_s=13.8 p99_us=17 sync_s=7.0 durable_MiBps=1691 dev_fio_MiBps=1838 fast_GiB=none peak_GiBps=2.59 sys_pct=11 idle_pct=88 maxlat_s=0.8 extent_nodes=3060736
+o1	6.6.8-delfs	delfs	lim-fio64	fio_bw_MiBps=3856 io_GiB=137.5 runtime_s=36.5 p99_us=32 sync_s=7.5 durable_MiBps=3199 dev_fio_MiBps=3616 fast_GiB=all peak_GiBps=4.39 sys_pct=42 idle_pct=57 maxlat_s=1.1 extent_nodes=28129248
+o1	6.6.8-delfs	delfs	ycsb-a	ycsb_ops_s=160844.4 load_ops_s=131039.3 run_s=8.0 READ_p99_us=856 UPDATE_p99_us=2219 errors=0 sync_s=.190613598 dmesg_flags=0
+o1	6.6.8-delfs	delfs	ycsb-b	ycsb_ops_s=205523.4 load_ops_s=135803.1 run_s=6.2 READ_p99_us=1068 UPDATE_p99_us=1573 errors=0 sync_s=.089957609 dmesg_flags=0
+o1	6.6.8-delfs	delfs	ycsb-f	ycsb_ops_s=4564.8 load_ops_s=2584.2 run_s=280.4 READ_p99_us=1777 UPDATE_p99_us=683519 RMW_p99_us=684543 errors=0 sync_s=.296006337 dmesg_flags=0
+o1	6.6.8-delfs	delfs	ycsb-u	ycsb_ops_s=105776.4 load_ops_s=139914.9 run_s=12.1 UPDATE_p99_us=2357 errors=0 sync_s=.179157434 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	fb-fileserver	fb_ops_s=2217.427 fb_mbps=4196.3 fb_ms_op=209.7 ops=133067 sync_s=28.956373788 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	fb-varmail	fb_ops_s=72811.660 fb_mbps=4499.3 fb_ms_op=4.8 ops=4369194 sync_s=.336417315 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	fb-videoserver	fb_ops_s=201342.959 fb_mbps=51016.9 fb_ms_op=0.3 ops=12081756 sync_s=25.868090233 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	fio1	fio_bw_MiBps=1052 io_GiB=2.1 runtime_s=2.1 p99_us=5 sync_s=1.4 durable_MiBps=626 dev_fio_MiBps=225 fast_GiB=none peak_GiBps=0.66 sys_pct=1 idle_pct=98 maxlat_s=0.0 extent_nodes=0
+o1	6.6.8-delfs	f2fs	fio128	fio_bw_MiBps=1248 io_GiB=275.0 runtime_s=225.7 p99_us=228 sync_s=28.2 durable_MiBps=1109 dev_fio_MiBps=1072 fast_GiB=none peak_GiBps=1.27 sys_pct=5 idle_pct=95 maxlat_s=0.2 extent_nodes=32583880
+o1	6.6.8-delfs	f2fs	fio16	fio_bw_MiBps=4019 io_GiB=34.4 runtime_s=8.8 p99_us=22 sync_s=22.2 durable_MiBps=1137 dev_fio_MiBps=158 fast_GiB=none peak_GiBps=0.58 sys_pct=12 idle_pct=88 maxlat_s=0.0 extent_nodes=40880
+o1	6.6.8-delfs	f2fs	fio64	fio_bw_MiBps=1468 io_GiB=137.5 runtime_s=95.9 p99_us=136 sync_s=34.4 durable_MiBps=1080 dev_fio_MiBps=1010 fast_GiB=none peak_GiBps=1.22 sys_pct=8 idle_pct=92 maxlat_s=0.2 extent_nodes=8498784
+o1	6.6.8-delfs	f2fs	lim-fio128	fio_bw_MiBps=1049 io_GiB=275.0 runtime_s=268.4 p99_us=124 sync_s=11.8 durable_MiBps=1005 dev_fio_MiBps=1002 fast_GiB=none peak_GiBps=1.14 sys_pct=2 idle_pct=98 maxlat_s=0.2 extent_nodes=47614195
+o1	6.6.8-delfs	f2fs	lim-fio16	fio_bw_MiBps=1789 io_GiB=34.4 runtime_s=19.7 p99_us=21 sync_s=11.7 durable_MiBps=1120 dev_fio_MiBps=892 fast_GiB=none peak_GiBps=1.20 sys_pct=3 idle_pct=96 maxlat_s=0.1 extent_nodes=859992
+o1	6.6.8-delfs	f2fs	lim-fio64	fio_bw_MiBps=1186 io_GiB=137.5 runtime_s=118.7 p99_us=83 sync_s=11.4 durable_MiBps=1082 dev_fio_MiBps=1050 fast_GiB=none peak_GiBps=1.13 sys_pct=3 idle_pct=97 maxlat_s=0.4 extent_nodes=21280392
+o1	6.6.8-delfs	f2fs	ycsb-a	ycsb_ops_s=156805.1 load_ops_s=141103.4 run_s=8.2 READ_p99_us=1157 UPDATE_p99_us=2119 errors=0 sync_s=.178342637 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	ycsb-b	ycsb_ops_s=163682.9 load_ops_s=146827.8 run_s=7.8 READ_p99_us=1359 UPDATE_p99_us=1495 errors=0 sync_s=.074589023 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	ycsb-f	ycsb_ops_s=3624.5 load_ops_s=2057.6 run_s=353.1 READ_p99_us=1952 UPDATE_p99_us=545791 RMW_p99_us=546815 errors=0 sync_s=.219888137 dmesg_flags=0
+o1	6.6.8-delfs	f2fs	ycsb-u	ycsb_ops_s=125922.3 load_ops_s=155332.6 run_s=10.2 UPDATE_p99_us=2197 errors=0 sync_s=.168331231 dmesg_flags=0
